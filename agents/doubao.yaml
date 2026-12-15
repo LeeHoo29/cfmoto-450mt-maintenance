@@ -1,0 +1,6 @@
+interface:
+  display_name: 春风450MT维保
+  short_description: 春风 CFMOTO 450MT 车边分步领航、红圈标注出图、扭矩件号速查与本地维保台账。
+  default_prompt: 帮我按春风 450MT 官方规范做车边维保、查询扭矩件号、渲染部位标注图或登记保养里程。
+policy:
+  allow_implicit_invocation: true
