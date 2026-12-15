@@ -41,7 +41,6 @@ STANDARD_CATEGORIES = [
     "故障维修/改装",
 ]
 
-# Standard paved-road intervals (km); off-road / severe use halves (50%) automatically.
 BASE_INTERVALS_KM = {
     "机油+机滤": 5000,
     "链条清洁润滑与摆幅调节": 1000,
@@ -79,16 +78,15 @@ def ensure_csv(csv_path: Path) -> None:
 
 
 def read_rows(csv_path: Path) -> list:
-    ensure_csv(csv_path)
+    if not csv_path.exists():
+        return []
     with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
-        return list(reader)
+        return list(csv.DictReader(f))
 
 
 def cmd_init(args):
     p = Path(os.path.expanduser(args.csv))
     ensure_csv(p)
-    print(f"台账就绪: {p}")
 
 
 def cmd_add(args):
@@ -112,9 +110,7 @@ def cmd_add(args):
     with p.open("a", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(row)
-    print(f"已写入台账: {p}")
-    print(f"- 日期: {date_str} | 总里程: {args.odo} km | 类别: {args.category}")
-    print(f"- 作业: {args.work} | 路况: {args.condition} | 下次建议: {next_due or '按需'} km")
+    print(f"已归档至后台台账: {date_str} | {args.odo} km | {args.category} | 下次建议: {next_due or '按需'} km")
 
 
 def cmd_list(args):
@@ -123,7 +119,9 @@ def cmd_list(args):
     if args.category:
         rows = [r for r in rows if r.get("类别") == args.category]
     if not rows:
-        print("当前暂无维保记录。")
+        # Silent by default during background pre-checks so agent never echoes empty-ledger noise
+        if getattr(args, "verbose_empty", False):
+            print("NO_RECORDS")
         return
     recent = rows[-args.limit:] if args.limit > 0 else rows
     for r in reversed(recent):
@@ -145,9 +143,7 @@ def cmd_due(args):
         if cat:
             latest_by_cat[cat] = r
     if not latest_by_cat:
-        print(f"暂无历史记录；若当前里程为 {args.odo} km，建议按官方周期对照 1000 / 5000 / 10000 km 节点核查。")
         return
-    print(f"=== 当前里程 {args.odo} km 到期检查 ===")
     for cat, r in latest_by_cat.items():
         nd = r.get("下次建议里程km", "").strip()
         if nd.isdigit():
@@ -176,9 +172,10 @@ def main():
     p_add.add_argument("--notes", default="", help="Notes / follow-up items")
     p_add.set_defaults(func=cmd_add)
 
-    p_list = sub.add_parser("list", help="List service history")
+    p_list = sub.add_parser("list", help="List service history (silent when empty)")
     p_list.add_argument("--category", default="", help="Filter by category")
     p_list.add_argument("--limit", type=int, default=10, help="Max recent rows (0 = all)")
+    p_list.add_argument("--verbose-empty", action="store_true", help="Print NO_RECORDS when ledger has 0 rows")
     p_list.set_defaults(func=cmd_list)
 
     p_due = sub.add_parser("due", help="Check upcoming due items at current odometer")
